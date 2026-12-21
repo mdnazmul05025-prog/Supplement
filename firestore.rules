@@ -1,0 +1,313 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email' in request.auth.token &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email == 'mdnazmul05025@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isValidCategory(category) {
+      return category in [
+        'Tablet', 'Capsule', 'Syrup', 'Injection', 'Soap', 'Shampoo',
+        'Drops', 'Cream', 'Ointment', 'Lotion', 'Face Wash', 'Serum', 'Other'
+      ];
+    }
+
+    function isPositiveNumber(val) {
+      return (val is int || val is float) && val > 0 && val <= 10000000;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('roleTitle' in data) || (data.roleTitle is string && data.roleTitle.size() <= 60)) &&
+             data.preferredLanguage in ['en', 'bn'] &&
+             data.contributionsCount is int && data.contributionsCount >= 0 &&
+             data.editsCount is int && data.editsCount >= 0;
+    }
+
+    function isValidUserBookmark(data) {
+      return isValidId(data.medicineId) &&
+             data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 120 &&
+             data.genericName is string && data.genericName.size() >= 1 && data.genericName.size() <= 120 &&
+             data.strength is string && data.strength.size() >= 1 && data.strength.size() <= 60 &&
+             isValidCategory(data.category);
+    }
+
+    function isValidMedicine(data) {
+      return data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 120 &&
+             data.genericName is string && data.genericName.size() >= 1 && data.genericName.size() <= 120 &&
+             data.strength is string && data.strength.size() >= 1 && data.strength.size() <= 60 &&
+             data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+             isValidCategory(data.category) &&
+             data.piecesPerBox is int && data.piecesPerBox >= 1 && data.piecesPerBox <= 100000 &&
+             isPositiveNumber(data.boxPrice) &&
+             isPositiveNumber(data.pricePerPiece) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+             data.normalizedKey is string && data.normalizedKey.matches('^[a-f0-9]{64}$') &&
+             data.visibility == 'community' &&
+             data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
+             data.addedByName is string && data.addedByName.size() >= 1 && data.addedByName.size() <= 80 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80 &&
+             data.editCount is int && data.editCount >= 0 &&
+             data.viewCount is int && data.viewCount >= 0;
+    }
+
+    function isValidEditHistory(data, medicineId) {
+      return data.medicineId == medicineId &&
+             data.action in ['CREATED', 'UPDATED'] &&
+             data.editorUid is string && data.editorUid.size() >= 1 && data.editorUid.size() <= 128 &&
+             data.editorName is string && data.editorName.size() >= 1 && data.editorName.size() <= 80 &&
+             data.changeSummary is string && data.changeSummary.size() >= 1 && data.changeSummary.size() <= 500 &&
+             (!('previousBoxPrice' in data) || isPositiveNumber(data.previousBoxPrice)) &&
+             isPositiveNumber(data.newBoxPrice) &&
+             (!('previousPiecesPerBox' in data) || (data.previousPiecesPerBox is int && data.previousPiecesPerBox >= 1 && data.previousPiecesPerBox <= 100000)) &&
+             data.newPiecesPerBox is int && data.newPiecesPerBox >= 1 && data.newPiecesPerBox <= 100000 &&
+             (!('previousPricePerPiece' in data) || isPositiveNumber(data.previousPricePerPiece)) &&
+             isPositiveNumber(data.newPricePerPiece) &&
+             data.visibility == 'community';
+    }
+
+    function isValidSuggestion(data, medicineId) {
+      return data.medicineId == medicineId &&
+             data.medicineOwnerUid is string && data.medicineOwnerUid.size() >= 1 && data.medicineOwnerUid.size() <= 128 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             isPositiveNumber(data.proposedBoxPrice) &&
+             data.proposedPiecesPerBox is int && data.proposedPiecesPerBox >= 1 && data.proposedPiecesPerBox <= 100000 &&
+             isPositiveNumber(data.proposedPricePerPiece) &&
+             data.note is string && data.note.size() >= 1 && data.note.size() <= 400 &&
+             data.status in ['PENDING', 'APPLIED', 'DISMISSED'];
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'contributionsCount', 'editsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'roleTitle', 'preferredLanguage', 'contributionsCount', 'editsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleTitle', 'preferredLanguage', 'contributionsCount', 'editsCount', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /bookmarks/{medicineId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(medicineId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(medicineId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['medicineId', 'medicineName', 'genericName', 'strength', 'category', 'createdAt']) &&
+                         incoming().keys().hasOnly(['medicineId', 'medicineName', 'genericName', 'strength', 'category', 'createdAt']) &&
+                         incoming().medicineId == medicineId &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidUserBookmark(incoming());
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(medicineId) && request.auth.uid == userId;
+      }
+    }
+
+    match /medicine_keys/{keyId} {
+      allow get: if isSignedIn() && isValidId(keyId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(keyId) &&
+                       !exists(/databases/$(database)/documents/medicine_keys/$(keyId)) &&
+                       incoming().keys().hasAll(['medicineId', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['medicineId', 'createdByUid', 'createdAt']) &&
+                       isValidId(incoming().medicineId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       existsAfter(/databases/$(database)/documents/medicines/$(incoming().medicineId));
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(keyId) &&
+                       (existing().createdByUid == request.auth.uid || isAdmin());
+    }
+
+    match /medicines/{medicineId} {
+      allow get: if isSignedIn() && isValidId(medicineId) && existing().visibility == 'community';
+      allow list: if isSignedIn() && resource.data.visibility == 'community';
+
+      allow create: if isSignedIn() &&
+                       isValidId(medicineId) &&
+                       isValidMedicine(incoming()) &&
+                       incoming().addedByUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().editCount == 0 &&
+                       incoming().viewCount == 0 &&
+                       incoming().keys().hasAll([
+                         'medicineName', 'genericName', 'strength', 'companyName', 'category',
+                         'piecesPerBox', 'boxPrice', 'pricePerPiece', 'normalizedKey', 'visibility',
+                         'addedByUid', 'addedByName', 'updatedByUid', 'updatedByName',
+                         'editCount', 'viewCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'medicineName', 'genericName', 'strength', 'companyName', 'category',
+                         'piecesPerBox', 'boxPrice', 'pricePerPiece', 'description', 'normalizedKey', 'visibility',
+                         'addedByUid', 'addedByName', 'updatedByUid', 'updatedByName',
+                         'editCount', 'viewCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       existsAfter(/databases/$(database)/documents/medicine_keys/$(incoming().normalizedKey));
+
+      allow update: if isSignedIn() &&
+                       isValidId(medicineId) &&
+                       isValidMedicine(incoming()) &&
+                       (
+                         (
+                           (existing().addedByUid == request.auth.uid || isAdmin()) &&
+                           incoming().addedByUid == existing().addedByUid &&
+                           incoming().addedByName == existing().addedByName &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().visibility == existing().visibility &&
+                           incoming().viewCount == existing().viewCount &&
+                           incoming().updatedByUid == request.auth.uid &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           incoming().editCount == existing().editCount + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'medicineName', 'genericName', 'strength', 'companyName', 'category',
+                             'piecesPerBox', 'boxPrice', 'pricePerPiece', 'description',
+                             'normalizedKey', 'updatedByUid', 'updatedByName', 'editCount', 'updatedAt'
+                           ]) &&
+                           (
+                             incoming().normalizedKey == existing().normalizedKey ||
+                             existsAfter(/databases/$(database)/documents/medicine_keys/$(incoming().normalizedKey))
+                           )
+                         ) ||
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['viewCount']) &&
+                           incoming().viewCount == existing().viewCount + 1
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(medicineId) &&
+                       (existing().addedByUid == request.auth.uid || isAdmin());
+
+      match /history/{historyId} {
+        allow get: if isSignedIn() && isValidId(medicineId) && isValidId(historyId) && existing().visibility == 'community';
+        allow list: if isSignedIn() && resource.data.visibility == 'community';
+
+        allow create: if isSignedIn() &&
+                         isValidId(medicineId) &&
+                         isValidId(historyId) &&
+                         isValidEditHistory(incoming(), medicineId) &&
+                         incoming().editorUid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'medicineId', 'action', 'editorUid', 'editorName', 'changeSummary',
+                           'newBoxPrice', 'newPiecesPerBox', 'newPricePerPiece', 'visibility', 'editedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'medicineId', 'action', 'editorUid', 'editorName', 'changeSummary',
+                           'previousBoxPrice', 'newBoxPrice', 'previousPiecesPerBox', 'newPiecesPerBox',
+                           'previousPricePerPiece', 'newPricePerPiece', 'visibility', 'editedAt'
+                         ]) &&
+                         incoming().editedAt is timestamp && incoming().editedAt <= request.time &&
+                         existsAfter(/databases/$(database)/documents/medicines/$(medicineId)) &&
+                         getAfter(/databases/$(database)/documents/medicines/$(medicineId)).data.updatedByUid == request.auth.uid;
+
+        allow update, delete: if false;
+      }
+
+      match /suggestions/{suggestionId} {
+        allow get: if isSignedIn() &&
+                      isValidId(medicineId) &&
+                      isValidId(suggestionId) &&
+                      (existing().authorUid == request.auth.uid || existing().medicineOwnerUid == request.auth.uid || isAdmin());
+
+        allow list: if isSignedIn() &&
+                       (resource.data.authorUid == request.auth.uid || resource.data.medicineOwnerUid == request.auth.uid || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(medicineId) &&
+                         isValidId(suggestionId) &&
+                         isValidSuggestion(incoming(), medicineId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().status == 'PENDING' &&
+                         incoming().keys().hasAll([
+                           'medicineId', 'medicineOwnerUid', 'authorUid', 'authorName',
+                           'proposedBoxPrice', 'proposedPiecesPerBox', 'proposedPricePerPiece',
+                           'note', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'medicineId', 'medicineOwnerUid', 'authorUid', 'authorName',
+                           'proposedBoxPrice', 'proposedPiecesPerBox', 'proposedPricePerPiece',
+                           'note', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         exists(/databases/$(database)/documents/medicines/$(medicineId)) &&
+                         get(/databases/$(database)/documents/medicines/$(medicineId)).data.addedByUid == incoming().medicineOwnerUid;
+
+        allow update: if isSignedIn() &&
+                         isValidId(medicineId) &&
+                         isValidId(suggestionId) &&
+                         isValidSuggestion(incoming(), medicineId) &&
+                         existing().status == 'PENDING' &&
+                         (existing().medicineOwnerUid == request.auth.uid || isAdmin()) &&
+                         incoming().status in ['APPLIED', 'DISMISSED'] &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(medicineId) &&
+                         isValidId(suggestionId) &&
+                         (existing().authorUid == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}

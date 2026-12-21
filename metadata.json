@@ -1,0 +1,6 @@
+{
+  "name": "SUPPLEMENT",
+  "description": "One Medicine Database. Everyone Connected. A community-powered medicine information and update management app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,153 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered user profile and contribution statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Contributor display name." },
+        "roleTitle": { "type": "string", "description": "Optional role or affiliation (e.g. Pharmacist)." },
+        "preferredLanguage": { "type": "string", "enum": ["en", "bn"], "description": "UI language preference." },
+        "contributionsCount": { "type": "integer", "description": "Number of medicines added." },
+        "editsCount": { "type": "integer", "description": "Number of medicine edits made." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of registration." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last profile update." }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "contributionsCount", "editsCount", "createdAt", "updatedAt"]
+    },
+    "UserBookmark": {
+      "title": "UserBookmark",
+      "description": "User-saved favorite medicine reference.",
+      "type": "object",
+      "properties": {
+        "medicineId": { "type": "string" },
+        "medicineName": { "type": "string" },
+        "genericName": { "type": "string" },
+        "strength": { "type": "string" },
+        "category": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["medicineId", "medicineName", "genericName", "strength", "category", "createdAt"]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Centralized community medicine record.",
+      "type": "object",
+      "properties": {
+        "medicineName": { "type": "string" },
+        "genericName": { "type": "string" },
+        "strength": { "type": "string" },
+        "companyName": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["Tablet", "Capsule", "Syrup", "Injection", "Soap", "Shampoo", "Drops", "Cream", "Ointment", "Lotion", "Face Wash", "Serum", "Other"]
+        },
+        "piecesPerBox": { "type": "integer" },
+        "boxPrice": { "type": "number" },
+        "pricePerPiece": { "type": "number" },
+        "description": { "type": "string" },
+        "normalizedKey": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "addedByUid": { "type": "string" },
+        "addedByName": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "editCount": { "type": "integer" },
+        "viewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "medicineName", "genericName", "strength", "companyName", "category",
+        "piecesPerBox", "boxPrice", "pricePerPiece", "normalizedKey", "visibility",
+        "addedByUid", "addedByName", "updatedByUid", "updatedByName",
+        "editCount", "viewCount", "createdAt", "updatedAt"
+      ]
+    },
+    "MedicineKeyLock": {
+      "title": "MedicineKeyLock",
+      "description": "Unique key lock preventing duplicate medicine entries.",
+      "type": "object",
+      "properties": {
+        "medicineId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["medicineId", "createdByUid", "createdAt"]
+    },
+    "MedicineEditHistory": {
+      "title": "MedicineEditHistory",
+      "description": "Immutable audit log entry for medicine creation and edits.",
+      "type": "object",
+      "properties": {
+        "medicineId": { "type": "string" },
+        "action": { "type": "string", "enum": ["CREATED", "UPDATED"] },
+        "editorUid": { "type": "string" },
+        "editorName": { "type": "string" },
+        "changeSummary": { "type": "string" },
+        "previousBoxPrice": { "type": "number" },
+        "newBoxPrice": { "type": "number" },
+        "previousPiecesPerBox": { "type": "integer" },
+        "newPiecesPerBox": { "type": "integer" },
+        "previousPricePerPiece": { "type": "number" },
+        "newPricePerPiece": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["community"] },
+        "editedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "medicineId", "action", "editorUid", "editorName", "changeSummary",
+        "newBoxPrice", "newPiecesPerBox", "newPricePerPiece", "visibility", "editedAt"
+      ]
+    },
+    "MedicineUpdateSuggestion": {
+      "title": "MedicineUpdateSuggestion",
+      "description": "Community-submitted price or info correction proposal for review by the medicine owner or admin.",
+      "type": "object",
+      "properties": {
+        "medicineId": { "type": "string" },
+        "medicineOwnerUid": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "proposedBoxPrice": { "type": "number" },
+        "proposedPiecesPerBox": { "type": "integer" },
+        "proposedPricePerPiece": { "type": "number" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPLIED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "medicineId", "medicineOwnerUid", "authorUid", "authorName",
+        "proposedBoxPrice", "proposedPiecesPerBox", "proposedPricePerPiece",
+        "note", "status", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and contribution stats owned by userId."
+    },
+    "/users/{userId}/bookmarks/{medicineId}": {
+      "schema": { "$ref": "#/entities/UserBookmark" },
+      "description": "User saved medicines."
+    },
+    "/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Global centralized community medicine catalog."
+    },
+    "/medicine_keys/{keyId}": {
+      "schema": { "$ref": "#/entities/MedicineKeyLock" },
+      "description": "Unique normalized medicine key registry for atomic duplicate prevention."
+    },
+    "/medicines/{medicineId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/MedicineEditHistory" },
+      "description": "Immutable edit audit log for a medicine record."
+    },
+    "/medicines/{medicineId}/suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/MedicineUpdateSuggestion" },
+      "description": "Community-submitted correction suggestions for a medicine."
+    }
+  }
+}
